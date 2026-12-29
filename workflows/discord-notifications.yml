@@ -1,0 +1,115 @@
+
+name: TRKS Discord Notifications
+
+on:
+  workflow_call:
+    secrets:
+      DISCORD_WEBHOOK_URL:
+        required: true
+      TRKS_LOGO_URL:
+        required: false
+
+jobs:
+  notify:
+    name: Send Discord Embed
+    runs-on: ubuntu-latest
+
+    if: ${{ !github.event.deleted }}
+
+    steps:
+      - name: Create and send TRKS Embed
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          LOGO_URL: ${{ secrets.TRKS_LOGO_URL }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          ACTOR: ${{ github.actor }}
+
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PAYLOAD=$(jq -n \
+            --arg repo "$REPOSITORY" \
+            --arg branch "$BRANCH" \
+            --arg actor "$ACTOR" \
+            --arg logo "$LOGO_URL" \
+            --slurpfile event "$GITHUB_EVENT_PATH" \
+            '
+            ($event[0].commits // []) as $commits |
+            {
+              username: "TRKS Collective",
+              embeds: [{
+                author: (
+                  {
+                    name: "TRKS COLLECTIVE  /  GITHUB"
+                  } +
+                  (if $logo != "" then
+                    {icon_url: $logo}
+                  else {} end)
+                ),
+                title: "New commits pushed",
+                url: ($event[0].compare // null),
+                description: (
+                  "**" + $repo + "**\n" +
+                  "`" + $branch + "` · pushed by **" +
+                  $actor + "**\n\n" +
+                  (
+                    if ($commits | length) == 0 then
+                      "No commit details available."
+                    else
+                      (
+                        $commits[:8]
+                        | map(
+                            "`" + (.id[0:7]) + "` " +
+                            (.message | split("\n")[0] | .[0:180])
+                          )
+                        | join("\n")
+                      )
+                    end
+                  ) +
+                  (
+                    if ($commits | length) > 8 then
+                      "\n...and " +
+                      ((($commits | length) - 8) | tostring) +
+                      " more commits."
+                    else "" end
+                  )
+                ),
+                color: 5793266,
+                fields: [
+                  {
+                    name: "BRANCH",
+                    value: $branch,
+                    inline: true
+                  },
+                  {
+                    name: "COMMITS",
+                    value: (($commits | length) | tostring),
+                    inline: true
+                  }
+                ],
+                footer: (
+                  {
+                    text: "TRKS Collective • GitHub"
+                  } +
+                  (if $logo != "" then
+                    {icon_url: $logo}
+                  else {} end)
+                ),
+                timestamp: (
+                  $event[0].head_commit.timestamp //
+                  $event[0].repository.updated_at
+                )
+              }]
+            } +
+            (if $logo != "" then
+              {avatar_url: $logo}
+            else {} end)
+            ')
+
+          curl --fail-with-body --silent --show-error \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "$WEBHOOK_URL"
+
