@@ -1,0 +1,72 @@
+name: Translation
+description: Ask for a language, or tell us that you want to translate this mod.
+title: "Translation: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Our mods come in English and German. Here you can ask for another language.
+        If you want to translate yourself, the [guide](https://github.com/TRKS-Collective/.github/blob/main/TRANSLATING.md) shows how. You do not need to know how to code.
+
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      description: These are the languages of Vintage Story. A mod cannot add others.
+      options:
+        - "Arabic: ar.json"
+        - "Belarusian: be.json"
+        - "Chinese Simplified: zh-cn.json"
+        - "Chinese Traditional: zh-tw.json"
+        - "Czech: cs.json"
+        - "Danish: da.json"
+        - "Dutch: nl.json"
+        - "Esperanto: eo.json"
+        - "Finnish: fi.json"
+        - "French: fr.json"
+        - "Hungarian: hu.json"
+        - "Icelandic: is.json"
+        - "Italian: it.json"
+        - "Japanese: ja.json"
+        - "Korean: ko.json"
+        - "Lithuanian: lt.json"
+        - "Norwegian: no.json"
+        - "Polish: pl.json"
+        - "Portuguese: pt-pt.json"
+        - "Portuguese (Brazil): pt-br.json"
+        - "Russian: ru.json"
+        - "Serbian: sr.json"
+        - "Slovak: sk.json"
+        - "Spanish: es-es.json"
+        - "Spanish, Latin America: es-419.json"
+        - "Swedish: sv-se.json"
+        - "Thai: th.json"
+        - "Turkish: tr.json"
+        - "Ukrainian: uk.json"
+        - "Vietnamese: vi.json"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - I would like to translate it
+        - I can check a translation, because I speak the language well
+        - No, I only want to ask for it
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Other mods
+      options:
+        - label: I would like this language for all TRKS mods, not only this one.
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: For example a mistake in a translation that already exists.

@@ -17,6 +17,8 @@ Alle Befehle laufen in diesem Ordner und brauchen das .NET 10 SDK.
 dotnet run --file TrksStandard.cs -- check ../../trks-stacks
 ```
 
+Sprachen außer Deutsch und Englisch sind Übersetzungen. Fehlende Texte sind dort nur ein Hinweis. Ein Fehler sind ein Dateiname, den das Spiel nicht kennt, kaputte Platzhalter wie `{0}` und Links, die im Englischen nicht stehen.
+
 GitHub macht dasselbe bei jedem Pull Request. Fehlt etwas oder wurde eine gemeinsame Datei nur in dieser Mod geändert, schlägt die Prüfung fehl. Ist eine Datei nur veraltet, gibt es einen Hinweis, damit eine Änderung am Standard keine laufende Arbeit blockiert.
 
 Die Prüfung liest nur Dateien. Sie baut die Mod nicht und ersetzt keinen Test im Spiel.
@@ -37,3 +39,13 @@ Das ersetzt nur die gemeinsamen Dateien und Texte. Änderungen vorher sichern, d
 4. Danach `update` für jede Mod und für `trks-mod-template` ausführen.
 
 Braucht eine Mod einen neuen Aufruf, zum Beispiel für ein neues Pflichtteil, kommt er zusätzlich in die Liste `Calls` in `TrksStandard.cs`. `update` ändert den eigenen Code einer Mod nicht.
+
+## Eine Übersetzung aufnehmen
+
+Übersetzer arbeiten nur in ihrer Mod, siehe [TRANSLATING.md](../TRANSLATING.md). Kommt eine Sprache zum ersten Mal dazu, zum Beispiel Russisch:
+
+1. Pull Request der Mod prüfen und zusammenführen.
+2. Aus der neuen `ru.json` die Texte, deren Schlüssel auch in `files/lang/en.json` stehen, nach `files/lang/ru.json` kopieren. Gibt es `assets/trks/lang/ru.json`, kommt sie nach `files/assets/trks/lang/`.
+3. Wie oben: `release`, Pull Request, danach `update` für jede Mod. `update` ergänzt die Texte nur in Mods, die diese Sprache schon haben.
+
+Bei der nächsten Mod sind die gemeinsamen Texte dann schon übersetzt.
