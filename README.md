@@ -4,3 +4,5 @@ Central organization configuration and reusable GitHub Actions for TRKS Collecti
 - `.github/workflows/discord-notifications.yml` posts pushes to our Discord.
 - `.github/workflows/trks-standard-check.yml` checks pull requests of our mods against the [TRKS standard](standard/README.md).
 - `standard/` has the shared files of all TRKS mods.
+- `.github/ISSUE_TEMPLATE/` has the form to ask for a language. It appears in every repository that has no forms of its own.
+- [`TRANSLATING.md`](TRANSLATING.md) shows how to translate our mods, also in [German](TRANSLATING.de.md).

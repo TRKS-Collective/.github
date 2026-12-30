@@ -102,6 +102,29 @@ class ModFolder
     public string ToStandard(string text) => text.Replace(ProjectName, "TrksNewMod").Replace(Slug, "trks_newmod").Replace(Id, "trksnewmod");
 }
 
+/// <summary>German and English are always there. Every other language is a translation, which may be incomplete.</summary>
+static class Languages
+{
+    public static readonly string[] Required = ["de", "en"];
+
+    // From assets/game/lang/languages.json of Vintage Story 1.23.0-pre.5. The game ignores files with any other name.
+    public static readonly string[] Codes =
+    [
+        "ar", "be", "cs", "da", "de", "en", "eo", "es-419", "es-es", "fi", "fr", "hu", "is", "it", "ja", "ko", "lt", "nl", "no", "pl",
+        "pt-br", "pt-pt", "ru", "sk", "sr", "sv-se", "th", "tr", "uk", "vi", "zh-cn", "zh-tw"
+    ];
+
+    /// <summary>True for "assets/trks/lang/fr.json", not for the German and English files.</summary>
+    public static bool IsTranslation(string file) => file.Contains("/lang/") && !Required.Contains(Path.GetFileNameWithoutExtension(file));
+
+    /// <summary>The codes that could be meant by a wrong file name like "RU-ru" or "pt".</summary>
+    public static string[] Similar(string name)
+    {
+        string start = Regex.Match(name.ToLowerInvariant(), "^[a-z]{2}(?![a-z])").Value;
+        return start == "" ? [] : Codes.Where(code => code.Split('-')[0] == start).ToArray();
+    }
+}
+
 /// <summary>The files in "files", and the hashes of all versions in history.json.</summary>
 class Standard
 {
@@ -175,6 +198,8 @@ class Standard
         foreach (var (language, shared) in Texts)
         {
             string file = $"{mod.LangFolder}/{language}.json";
+            // A mod without this translation does not get one that only has the shared texts.
+            if (Languages.IsTranslation(file) && mod.Read(file) == null) continue;
             var texts = Json.Object(mod.Read(file) ?? "{}", file);
             bool isChanged = false;
             foreach (var (key, value) in shared)
@@ -198,6 +223,7 @@ class Standard
 /// <summary>Everything the standard asks for. A missing or changed part is an error, an outdated one only a warning.</summary>
 class ModCheck(Standard standard, ModFolder mod)
 {
+    private const string SharedLangFolder = "assets/trks/lang";
     private const string Discord = "https://discord.gg/jAdVBVCfq", Website = "https://trks-collective.dev";
 
     // What the mod has to call itself, because the shared files alone do nothing.
@@ -230,6 +256,7 @@ class ModCheck(Standard standard, ModFolder mod)
         CheckFiles();
         CheckCode();
         CheckTexts();
+        CheckTranslations();
         CheckVersion();
         CheckReadmes();
         return Report();
@@ -245,7 +272,8 @@ class ModCheck(Standard standard, ModFolder mod)
         {
             if (mod.Read(file) is not { } text)
             {
-                Error(file, "Diese Datei des Standards fehlt.");
+                if (Languages.IsTranslation(file)) Warn(file, "Diese Übersetzung gibt es im Standard, aber noch nicht in dieser Mod.");
+                else Error(file, "Diese Datei des Standards fehlt.");
                 continue;
             }
 
@@ -307,8 +335,9 @@ class ModCheck(Standard standard, ModFolder mod)
     {
         string FileOf(string language) => $"{mod.LangFolder}/{language}.json";
         var texts = new Dictionary<string, JsonObject>();
-        foreach (var (language, shared) in standard.Texts)
+        foreach (string language in Languages.Required)
         {
+            var shared = standard.Texts[language];
             string file = FileOf(language);
             if (mod.Read(file) is not { } json)
             {
@@ -331,6 +360,91 @@ class ModCheck(Standard standard, ModFolder mod)
         {
             if (english[key] is { } other && !Placeholders(text!.ToString()).SetEquals(Placeholders(other.ToString()))) Error(FileOf("de"), $"Die Platzhalter wie {{0}} sind bei \"{key}\" in beiden Sprachen verschieden.");
         }
+    }
+
+    /// <summary>All languages besides German and English. Missing texts are only a warning, because the game shows them in English.</summary>
+    private void CheckTranslations()
+    {
+        foreach (string folder in new[] { mod.LangFolder, SharedLangFolder })
+        {
+            string path = Path.Combine(mod.Root, folder);
+            if (!Directory.Exists(path)) continue;
+            foreach (string file in Directory.GetFiles(path).Select(file => $"{folder}/{Path.GetFileName(file)}").Order())
+            {
+                if (Languages.IsTranslation(file)) CheckTranslation(file, folder);
+            }
+        }
+    }
+
+    private void CheckTranslation(string file, string folder)
+    {
+        string name = Path.GetFileName(file), language = Path.GetFileNameWithoutExtension(file);
+        if (!Languages.Codes.Any(code => name == $"{code}.json"))
+        {
+            string[] similar = Languages.Similar(language);
+            Error(file, similar.Length > 0
+                ? $"So findet das Spiel die Datei nicht. Gemeint ist wohl: {string.Join(" oder ", similar.Select(code => $"{code}.json"))}"
+                : $"So findet das Spiel die Datei nicht. Möglich sind diese Kürzel: {string.Join(", ", Languages.Codes)}");
+            return;
+        }
+
+        JsonObject texts;
+        try
+        {
+            texts = Json.Object(mod.Read(file)!, file);
+        }
+        catch (StandardException e)
+        {
+            Error(file, e.Message);
+            return;
+        }
+
+        if (mod.Read($"{folder}/en.json") is not { } json) return;
+        var english = Json.Object(json, $"{folder}/en.json");
+        foreach (var (key, value) in texts)
+        {
+            if (english[key] is not { } original) continue;
+            if (value is not JsonValue || value.GetValueKind() != JsonValueKind.String) Error(file, $"Bei \"{key}\" steht kein Text.");
+            else if (string.IsNullOrWhiteSpace(value.ToString())) Error(file, $"\"{key}\" ist leer. Ohne diese Zeile zeigt das Spiel den englischen Text.");
+            else if (Problem(value.ToString(), original.ToString()) is { } problem) Error(file, $"\"{key}\": {problem}");
+        }
+
+        var missing = english.Select(text => text.Key).Where(key => !texts.ContainsKey(key)).ToList();
+        var unknown = texts.Select(text => text.Key).Where(key => !english.ContainsKey(key)).ToList();
+        if (missing.Count > 0) Warn(file, $"{english.Count - missing.Count} von {english.Count} Texten sind übersetzt, der Rest erscheint auf Englisch. Es fehlen: {string.Join(", ", missing)}");
+        if (unknown.Count > 0) Warn(file, $"Diese Texte gibt es auf Englisch nicht mehr: {string.Join(", ", unknown)}");
+
+        if (folder == SharedLangFolder)
+        {
+            if (!standard.Files.ContainsKey(file)) Warn(file, "Diese Datei ist in allen TRKS-Mods gleich. Bitte auch nach TRKS-Collective/.github unter standard/files übernehmen.");
+        }
+        else if (standard.Texts.TryGetValue(language, out var shared))
+        {
+            var different = shared.Where(text => texts[text.Key] is { } own && own.ToString() != text.Value!.ToString()).Select(text => text.Key).ToList();
+            if (different.Count > 0) Warn(file, $"Texte weichen vom Standard ab: {string.Join(", ", different)}");
+        }
+        else Warn(file, "Die gemeinsamen Texte dieser Sprache fehlen im Standard. Bitte nach TRKS-Collective/.github unter standard/files/lang übernehmen.");
+    }
+
+    /// <summary>What would break the text in the game, or null. Translations come from outside, so they also must not bring their own links.</summary>
+    private static string? Problem(string text, string english)
+    {
+        if (!Placeholders(text).SetEquals(Placeholders(english)))
+        {
+            string wanted = string.Join(", ", Placeholders(english).Order().Select(start => start + "}"));
+            return wanted == "" ? "Hier darf kein Platzhalter wie {0} stehen." : $"Diese Platzhalter müssen genau so vorkommen: {wanted}";
+        }
+        try
+        {
+            _ = string.Format(text, Enumerable.Repeat<object>("", 100).ToArray());
+        }
+        catch (FormatException)
+        {
+            return "Eine geschweifte Klammer ist zu viel oder fehlt.";
+        }
+
+        static IEnumerable<string> Markup(string text) => Regex.Matches(text, @"</?[a-zA-Z][^>]*>?|\w+://[^\s""<>]+").Select(match => match.Value).Order();
+        return Markup(text).SequenceEqual(Markup(english)) ? null : "Links und Formatierungen in spitzen Klammern müssen genau wie im Englischen sein.";
     }
 
     private static HashSet<string> Placeholders(string text) => Regex.Matches(text, @"\{\d+").Select(match => match.Value).ToHashSet();
@@ -415,7 +529,14 @@ static class Json
     {
         try
         {
-            return JsonNode.Parse(text) as JsonObject ?? throw new StandardException($"{file} ist kein JSON-Objekt.");
+            var json = JsonNode.Parse(text) as JsonObject ?? throw new StandardException($"{file} ist kein JSON-Objekt.");
+            // Reads all keys now, because a key that is there twice only fails at the first access.
+            _ = json.Count;
+            return json;
+        }
+        catch (ArgumentException e)
+        {
+            throw new StandardException($"{file} hat einen Schlüssel doppelt: {e.Message}");
         }
         catch (JsonException e)
         {

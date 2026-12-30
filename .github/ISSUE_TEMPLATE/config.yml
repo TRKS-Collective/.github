@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Discord
+    url: https://discord.gg/jAdVBVCfq
+    about: The quickest way to reach us. You can also ask for a language there or send us a translation.
+  - name: How to translate
+    url: https://github.com/TRKS-Collective/.github/blob/main/TRANSLATING.md
+    about: The guide for everyone who wants to translate a TRKS mod.
