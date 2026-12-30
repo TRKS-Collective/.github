@@ -5,8 +5,8 @@
   "reload-changed": "Changed: {0}",
   "reload-restart": "Needs a restart of the server: {0}",
   "reload-same": "Settings read again, nothing has changed.",
-  "help-reload": "For admins: reads the settings file again without a restart",
-  "syntax-reload": "mod",
+  "help-op-reload": "For admins: reads the settings file again without a restart",
+  "syntax-op-reload": "mod",
   "console-active": "active",
   "console-inactive": "off",
   "console-failed": "An error happened during the start, the details are further up in the log.",
@@ -32,8 +32,8 @@
   "syntax-op-debug": "on|off|test",
   "debug-on": "Test mode on until the next restart of the server. Tests only show samples and save nothing.",
   "debug-off": "Test mode off.",
-  "debug-is-off": "The test mode is off. Switch it on with /op-debug on.",
-  "debug-is-on": "The test mode is on. Switch it off with /op-debug off.",
+  "debug-is-off": "The test mode is off. Switch it on with /op-trks debug on.",
+  "debug-is-on": "The test mode is on. Switch it off with /op-trks debug off.",
   "debug-unknown": "There is no such test.",
   "debug-failed": "This test caused an error, the details are in the server log.",
   "debug-needs-player": "This test only works in the game, not in the server console.",
@@ -52,5 +52,10 @@
   "debug-check-done": "The check is running, the result follows shortly.",
   "debug-check-wait": "Please wait a minute before the next check.",
   "debug-check-off": "The update check is switched off.",
-  "debug-check-old": "An older TRKS mod runs the check. Update all TRKS mods for this test."
+  "debug-check-old": "An older TRKS mod runs the check. Update all TRKS mods for this test.",
+  "op-title": "Admin commands of the TRKS mods",
+  "op-description": "Admin commands of all TRKS mods",
+  "help-long": "Long form: /{0} is the same as /{1}. The long one always works, even if another mod uses the short name.",
+  "command-renamed": "This command is now called {0}. The old name will go away in one of the next versions.",
+  "console-shortcut-taken": "/{0} belongs to another mod. Use /{1} instead."
 }
