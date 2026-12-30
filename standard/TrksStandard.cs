@@ -206,8 +206,9 @@ class ModCheck(Standard standard, ModFolder mod)
         (@"new\s+ConsoleReport\s*\(", "Die Startmeldung in der Konsole wird nicht gestartet (ConsoleReport)."),
         (@"new\s+ActiveModsMessage\s*\(", "Die Chatmeldung für Admins wird nicht gestartet (ActiveModsMessage)."),
         (@"new\s+UpdateCheck\s*\(", "Die Update-Prüfung wird nicht gestartet (UpdateCheck)."),
-        (@"DebugCommand\s*\.\s*Register\s*\(", "Der Testmodus /op-debug fehlt (DebugCommand.Register)."),
-        (@"ReloadCommand\s*\.\s*Register\s*\(", "Der Befehl /reload fehlt (ReloadCommand.Register)."),
+        (@"new\s+ModCommands\s*\(", "Der Hauptbefehl /trks-… fehlt (ModCommands)."),
+        (@"DebugCommand\s*\.\s*Register\s*\(", "Der Testmodus /op-trks debug fehlt (DebugCommand.Register)."),
+        (@"ReloadCommand\s*\.\s*Register\s*\(", "Der Befehl /op-trks reload fehlt (ReloadCommand.Register)."),
         (@"new\s+CommandHelp\s*\(", "Die Hilfe /help fehlt (CommandHelp).")
     ];
 
@@ -264,6 +265,8 @@ class ModCheck(Standard standard, ModFolder mod)
         {
             if (!Regex.IsMatch(code, call)) Error(main, part);
         }
+
+        if (Regex.IsMatch(code, @"ChatCommands\s*\.\s*(Get)?(Or)?Create\s*\(\s*""")) Warn("", "Ein Befehl wird direkt angelegt. Mit ModCommands bekommt er auch den langen Namen und die Prüfung auf doppelte Namen.");
 
         const string popup = @"UpdatePopup\s*\.\s*Start\s*\(";
         int inClient = Bodies(code, "StartClientSide").Sum(body => Regex.Count(body, popup));
@@ -359,7 +362,7 @@ class ModCheck(Standard standard, ModFolder mod)
                 Error(file, "Die README fehlt.");
                 continue;
             }
-            foreach (string part in new[] { Discord, Website }.Concat(Settings.Select(setting => setting.Name)).Append("/op-debug"))
+            foreach (string part in new[] { Discord, Website }.Concat(Settings.Select(setting => setting.Name)).Append("/op-trks debug"))
             {
                 if (!text.Contains(part)) Warn(file, $"{part} kommt nicht vor.");
             }
