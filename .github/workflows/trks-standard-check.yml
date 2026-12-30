@@ -1,0 +1,37 @@
+name: TRKS Standard Check
+
+# Called by every TRKS mod on pull requests. It only reads the files of the mod and never runs them.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get the mod
+        uses: actions/checkout@v7
+        with:
+          path: mod
+          persist-credentials: false
+
+      - name: Get the standard
+        uses: actions/checkout@v7
+        with:
+          repository: TRKS-Collective/.github
+          ref: main
+          path: trks
+          persist-credentials: false
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Compare
+        working-directory: trks/standard
+        run: dotnet run --file TrksStandard.cs -- check "$GITHUB_WORKSPACE/mod"

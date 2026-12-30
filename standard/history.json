@@ -1,0 +1,21 @@
+{
+  "1": {
+    ".github/workflows/trks-standard.yml": "b6bb0266f223171c",
+    "AGENTS.md": "4935e8ca40c8674e",
+    "CLAUDE.md": "918b1c90559355ef",
+    "Shared/ActiveModsMessage.cs": "38c9c48be7148317",
+    "Shared/CommandHelp.cs": "e8ecdf1948a1f9d8",
+    "Shared/ConsoleReport.cs": "686a695fc05b2bd0",
+    "Shared/ConsoleText.cs": "f0d69d966f74e172",
+    "Shared/DebugCommand.cs": "fb108e882b254d86",
+    "Shared/PlayerText.cs": "28528f9eff1acac7",
+    "Shared/ReloadCommand.cs": "5712f6f362e2519d",
+    "Shared/SharedCommands.cs": "c42379c31969e699",
+    "Shared/UpdateCheck.cs": "a657a7c0bdb824a8",
+    "Shared/UpdateNews.cs": "d7d2b2629664c285",
+    "Shared/UpdatePopup.cs": "6c40224b61a7974d",
+    "Shared/UpdatePopupHud.cs": "a2304299c51234a3",
+    "assets/trks/lang/de.json": "9870316f85c4880d",
+    "assets/trks/lang/en.json": "0ebd4239e7b6d88e"
+  }
+}

@@ -1,0 +1,39 @@
+# TRKS-Standard
+
+Hier liegt das Original von allem, was in jeder TRKS-Mod gleich ist. Der Ordner ist öffentlich, damit die Prüfung aus jeder Mod darauf zugreifen kann.
+
+| Datei oder Ordner | Inhalt |
+|---|---|
+| `files/` | Die gemeinsamen Dateien. Die Mod heißt darin `TrksNewMod`, beim Übernehmen wird daraus der echte Name. |
+| `files/lang/` | Gemeinsame Texte, die in den Sprachdateien jeder Mod stehen. |
+| `history.json` | Prüfsummen aller Versionen des Standards. So erkennt die Prüfung, ob eine Datei nur veraltet ist oder von Hand geändert wurde. |
+| `TrksStandard.cs` | Das Werkzeug zum Prüfen und Aktualisieren. |
+
+Alle Befehle laufen in diesem Ordner und brauchen das .NET 10 SDK.
+
+## Eine Mod prüfen
+
+```
+dotnet run --file TrksStandard.cs -- check ../../trks-stacks
+```
+
+GitHub macht dasselbe bei jedem Pull Request. Fehlt etwas oder wurde eine gemeinsame Datei nur in dieser Mod geändert, schlägt die Prüfung fehl. Ist eine Datei nur veraltet, gibt es einen Hinweis, damit eine Änderung am Standard keine laufende Arbeit blockiert.
+
+Die Prüfung liest nur Dateien. Sie baut die Mod nicht und ersetzt keinen Test im Spiel.
+
+## Eine Mod auf den aktuellen Stand bringen
+
+```
+dotnet run --file TrksStandard.cs -- update ../../trks-stacks
+```
+
+Das ersetzt nur die gemeinsamen Dateien und Texte. Änderungen vorher sichern, danach in der Mod auf einem Branch committen.
+
+## Den Standard ändern
+
+1. Auf einem Branch die Dateien in `files/` ändern. Ändert sich die Ausgabe der Startmeldung, in `ConsoleReport.cs` auch `Revision` erhöhen.
+2. `dotnet run --file TrksStandard.cs -- release` ausführen. Der Standard bekommt eine neue Nummer.
+3. Pull Request öffnen und zusammenführen.
+4. Danach `update` für jede Mod und für `trks-mod-template` ausführen.
+
+Braucht eine Mod einen neuen Aufruf, zum Beispiel für ein neues Pflichtteil, kommt er zusätzlich in die Liste `Calls` in `TrksStandard.cs`. `update` ändert den eigenen Code einer Mod nicht.
