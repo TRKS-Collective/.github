@@ -27,6 +27,22 @@ jobs:
           path: trks
           persist-credentials: false
 
+      # A mod that fits a standard still waiting in a pull request gets a hint instead of an error.
+      # Only branches of our own repository count, never forks, and nothing from them is run.
+      - name: Get open changes of the standard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pending
+          gh api "repos/TRKS-Collective/.github/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | "\(.number) \(.head.sha)"' > pulls.txt \
+            || { echo "::notice::Open changes of the standard could not be read."; exit 0; }
+          while read -r number sha; do
+            git -C trks fetch --quiet --depth 1 origin "$sha" || continue
+            mkdir -p "pending/$number"
+            git -C trks archive "$sha" standard/files standard/history.json | tar -x -C "pending/$number" --strip-components=1 || rm -rf "pending/$number"
+          done < pulls.txt
+
       - name: Install .NET
         uses: actions/setup-dotnet@v6
         with:
@@ -34,4 +50,4 @@ jobs:
 
       - name: Compare
         working-directory: trks/standard
-        run: dotnet run --file TrksStandard.cs -- check "$GITHUB_WORKSPACE/mod"
+        run: dotnet run --file TrksStandard.cs -- check "$GITHUB_WORKSPACE/mod" "$GITHUB_WORKSPACE/pending"

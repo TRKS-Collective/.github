@@ -21,6 +21,8 @@ Sprachen außer Deutsch und Englisch sind Übersetzungen. Fehlende Texte sind do
 
 GitHub macht dasselbe bei jedem Pull Request. Fehlt etwas oder wurde eine gemeinsame Datei nur in dieser Mod geändert, schlägt die Prüfung fehl. Ist eine Datei nur veraltet, gibt es einen Hinweis, damit eine Änderung am Standard keine laufende Arbeit blockiert.
 
+Passt eine Mod schon zu einem neuen Standard, der hier noch in einem offenen Pull Request wartet, gibt es ebenfalls nur einen Hinweis mit dem Link dorthin. Öffne deshalb zuerst den Pull Request für den Standard, dann die für die Mods, und führe sie in derselben Reihenfolge zusammen.
+
 Die Prüfung liest nur Dateien. Sie baut die Mod nicht und ersetzt keinen Test im Spiel.
 
 ## Eine Mod auf den aktuellen Stand bringen
