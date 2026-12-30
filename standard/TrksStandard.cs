@@ -1,5 +1,5 @@
 // The TRKS standard: checks a mod, or brings its shared files up to date. Start it from this folder:
-//   dotnet run --file TrksStandard.cs -- check  <folder of the mod>
+//   dotnet run --file TrksStandard.cs -- check  <folder of the mod> [folder with one standard per open pull request]
 //   dotnet run --file TrksStandard.cs -- update <folder of the mod>
 //   dotnet run --file TrksStandard.cs -- release            after a change in files/, gives the standard a new number
 // It only reads text files of the mod. The answers are in German, because they are for Alex and Kjano.
@@ -21,7 +21,8 @@ try
 {
     return args switch
     {
-        ["check", var folder] => new ModCheck(standard, new ModFolder(folder)).Run(),
+        ["check", var folder] => ModCheck.Run(standard, new ModFolder(folder)),
+        ["check", var folder, var pending] => ModCheck.Run(standard, new ModFolder(folder), pending),
         ["update", var folder] => standard.Update(new ModFolder(folder)),
         ["release"] => standard.Release(),
         _ => Usage()
@@ -35,7 +36,7 @@ catch (StandardException e)
 
 static int Usage()
 {
-    Console.Error.WriteLine("Aufruf: dotnet run --file TrksStandard.cs -- check <Mod-Ordner> | update <Mod-Ordner> | release");
+    Console.Error.WriteLine("Aufruf: dotnet run --file TrksStandard.cs -- check <Mod-Ordner> [Ordner mit offenen Standards] | update <Mod-Ordner> | release");
     return 2;
 }
 
@@ -249,17 +250,51 @@ class ModCheck(Standard standard, ModFolder mod)
 
     private readonly List<(bool IsError, string File, string Text)> findings = new();
 
-    public int Run()
+    /// <param name="pendingFolder">Has one folder per open pull request of the standard, named after its number. A mod that fits one of them only has to wait.</param>
+    public static int Run(Standard standard, ModFolder mod, string? pendingFolder = null)
     {
         if (!standard.IsReleased) throw new StandardException("Die Dateien des Standards wurden geändert, haben aber noch keine neue Nummer. Bitte \"release\" ausführen.");
 
+        var check = new ModCheck(standard, mod);
+        check.CheckAll();
+        if (!check.HasErrors || !Directory.Exists(pendingFolder)) return check.Report();
+
+        foreach (string folder in Directory.GetDirectories(pendingFolder).Order())
+        {
+            if (Pending(folder) is not { IsReleased: true } pending || pending.Version <= standard.Version) continue;
+            var next = new ModCheck(pending, mod);
+            next.CheckAll();
+            if (next.HasErrors) continue;
+            next.Warn("", $"Die Mod passt schon zum Standard {pending.Version}, der noch nicht auf main ist. Bitte zuerst zusammenführen: https://github.com/TRKS-Collective/.github/pull/{Path.GetFileName(folder)}");
+            return next.Report();
+        }
+        return check.Report();
+    }
+
+    /// <summary>The standard of an open pull request, or null if it is not usable yet.</summary>
+    private static Standard? Pending(string folder)
+    {
+        try
+        {
+            var pending = new Standard(folder);
+            return Languages.Required.All(pending.Texts.ContainsKey) ? pending : null;
+        }
+        catch (Exception e) when (e is StandardException or JsonException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private bool HasErrors => findings.Exists(finding => finding.IsError);
+
+    private void CheckAll()
+    {
         CheckFiles();
         CheckCode();
         CheckTexts();
         CheckTranslations();
         CheckVersion();
         CheckReadmes();
-        return Report();
     }
 
     private void Error(string file, string text) => findings.Add((true, file, text));

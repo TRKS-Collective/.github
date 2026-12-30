@@ -4,7 +4,7 @@ on:
   workflow_call:
     secrets:
       DISCORD_WEBHOOK_URL:
-        required: true
+        required: false
       TRKS_LOGO_URL:
         required: false
 
@@ -27,6 +27,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
+          # Private repositories do not get the secrets of the organization on the free plan.
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "::notice::No Discord message, because DISCORD_WEBHOOK_URL is not set for this repository."
+            exit 0
+          fi
 
           PAYLOAD=$(jq -n \
             --arg repo "$REPOSITORY" \
