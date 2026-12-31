@@ -4,8 +4,15 @@ name: TRKS Discord Changelog
 # What gets posted is explained in changelog/discord_changelog.py.
 on:
   workflow_call:
+    inputs:
+      release:
+        description: Tag of a release to post in the release channel, only when started by hand
+        type: string
+        default: ""
     secrets:
       DISCORD_CHANGELOG_WEBHOOK_URL:
+        required: false
+      DISCORD_RELEASE_WEBHOOK_URL:
         required: false
       TRKS_LOGO_URL:
         required: false
@@ -38,5 +45,7 @@ jobs:
       - name: Post to Discord
         env:
           DISCORD_CHANGELOG_WEBHOOK_URL: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK_URL }}
+          DISCORD_RELEASE_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
           TRKS_LOGO_URL: ${{ secrets.TRKS_LOGO_URL }}
+          RELEASE_TAG: ${{ inputs.release }}
         run: python3 trks/changelog/discord_changelog.py mod
