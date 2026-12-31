@@ -2,6 +2,8 @@
 
 Hier liegt das Original von allem, was in jeder TRKS-Mod gleich ist. Der Ordner ist öffentlich, damit die Prüfung aus jeder Mod darauf zugreifen kann.
 
+> **Umstieg auf TRKS Core:** Der gemeinsame Code liegt jetzt in [trks-core](https://github.com/TRKS-Collective/trks-core). Nennt eine Mod `trkscore` als Abhängigkeit, verlangt die Prüfung keine Kopien mehr, sondern die Anmeldung bei Core. `files/Shared`, `files/assets` und `files/lang` bleiben nur, bis alle Mods umgestellt sind. Änderungen am gemeinsamen Code gehören schon jetzt nach trks-core.
+
 | Datei oder Ordner | Inhalt |
 |---|---|
 | `files/` | Die gemeinsamen Dateien. Die Mod heißt darin `TrksNewMod`, beim Übernehmen wird daraus der echte Name. |
