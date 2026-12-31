@@ -16,9 +16,7 @@ Alle TRKS-Mods bauen auf [TRKS Core](https://github.com/TRKS-Collective/trks-cor
 
 Wie die Teile benutzt werden, steht in [API.md](https://github.com/TRKS-Collective/trks-core/blob/main/API.md), ein Vorbild ist TRKS Stacks.
 
-### Umstieg auf TRKS Core
-
-Mods ohne die Abhängigkeit `trkscore` haben noch eigene Kopien des gemeinsamen Codes im Ordner `Shared`. Sie werden nacheinander umgestellt. Bis dahin gilt für sie: Ändere die Kopien nie nur in einer Mod, sondern in `TRKS-Collective/.github` unter `standard/files`. Neue Funktionen kommen nur noch in Core.
+Eine neue Mod startet aus der Vorlage `trks-mod-template`. Dort ist das Grundgerüst dafür schon drin.
 
 ### Gemeinsamer Code
 
