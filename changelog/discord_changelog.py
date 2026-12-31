@@ -1,12 +1,19 @@
-"""Posts the changelog of a TRKS mod to Discord. Called by .github/workflows/discord-changelog.yml.
+"""Posts the changelog and the releases of a TRKS mod to Discord. Called by .github/workflows/discord-changelog.yml.
 
-    python3 discord_changelog.py <folder of the mod>             posts to DISCORD_CHANGELOG_WEBHOOK_URL
+    python3 discord_changelog.py <folder of the mod>             posts to the two webhooks below
     python3 discord_changelog.py <folder of the mod> --dry-run   only prints the messages
 
 Only text from CHANGELOG.md is posted, never commit titles or the text of a GitHub release.
+
+Changelog channel (DISCORD_CHANGELOG_WEBHOOK_URL):
 - Release published: the whole section of that version.
 - Push to main: only lines that are new in the newest section, if it has no release yet. Nothing new, no message.
 - Started by hand: the whole newest section, if it has no release yet.
+
+Release channel (DISCORD_RELEASE_WEBHOOK_URL):
+- Release published: one message with the cover (docs/cover.webp), the first sentence of each change, and a link to the
+  whole changelog in the other channel. Without this webhook releases only appear in the changelog channel.
+- Started by hand with the tag of a release (RELEASE_TAG): only this message, for that release.
 """
 import difflib
 import json
@@ -22,6 +29,7 @@ from pathlib import Path
 MODDB = "https://mods.vintagestory.at"
 ORANGE, VIOLET = 0xF59E0B, 0x8B3FF0
 MAX_TEXT = 3900  # Discord allows 4096 characters in the text of an embed.
+MAX_OVERVIEW = 2500
 SAME_LINE = 0.85  # A line this similar to an old one was only reworded and is not news.
 GROUPS = {"New": "✨ New", "Changed": "🔧 Changed", "Fixed": "🐛 Fixed"}
 AGENT = "TRKS-Changelog (https://github.com/TRKS-Collective, 1.0)"
@@ -114,6 +122,66 @@ def moddb_page(mod_id):
         return None
 
 
+def first_sentence(block):
+    """The start of a bullet, up to the first full stop that is followed by a new sentence."""
+    line = block.split("\n")[0]
+    return re.split(r"(?<=[.!?])\s+(?=[A-Z`])", line, maxsplit=1)[0]
+
+
+def picture(folder, name, event, repository, sha):
+    # Discord cannot load pictures from a private repository.
+    if event.get("repository", {}).get("private", True) or not (folder / name).exists():
+        return None
+    return {"url": f"https://raw.githubusercontent.com/{repository}/{sha}/{name}"}
+
+
+def wrap(username, embeds, logo):
+    return {"username": username, "embeds": embeds, "allowed_mentions": {"parse": []}} | ({"avatar_url": logo} if logo else {})
+
+
+def build_release(folder, event, tag, repository, sha, logo, changelog_link):
+    """The message for the release channel, or None if the changelog does not know this version."""
+    info = json.loads((folder / "modinfo.json").read_text(encoding="utf-8-sig"))
+    version = tag.removeprefix("v")
+    blocks = dict(parse((folder / "CHANGELOG.md").read_text(encoding="utf-8-sig"))).get(version)
+    if not blocks:
+        return None
+    home = f"https://github.com/{repository}"
+    download = f"{home}/releases/tag/{tag}"
+    changelog = changelog_link or f"{home}/blob/main/CHANGELOG.md"
+
+    lines, size, left_out = [], 0, 0
+    for line in layout([first_sentence(block) if block.startswith("- ") else block for block in blocks]):
+        size += len(line) + 1
+        if size <= MAX_OVERVIEW:
+            lines.append(line)
+        elif line.startswith("- "):
+            left_out += 1
+    while lines and lines[-1].startswith("### "):
+        lines.pop()
+    if left_out:
+        lines.append(f"\n…and {left_out} more in the [changelog]({changelog}).")
+
+    links = [f"⬇️ [Download on GitHub]({download})"]
+    if page := moddb_page(info["modid"]):
+        links.append(f"📦 [Mod page in the ModDB]({page})")
+    links.append(f"📜 [Read the full changelog]({changelog})")
+    embed = {
+        "title": f"🎉 {info['name']} {version} is out!"[:256],
+        "url": download,
+        "description": "\n".join(lines),
+        "color": ORANGE,
+        "fields": [{"name": "Get it", "value": "\n".join(links)}],
+        "footer": {"text": "TRKS Collective"} | ({"icon_url": logo} if logo else {}),
+    }
+    if published := event.get("release", {}).get("published_at"):
+        embed["timestamp"] = published
+    cover = picture(folder, "docs/cover.webp", event, repository, sha)
+    if not cover and (icon := picture(folder, "modicon.png", event, repository, sha)):
+        embed["thumbnail"] = icon
+    return wrap("TRKS Releases", ([{"image": cover, "color": ORANGE}] if cover else []) + [embed], logo)
+
+
 def build(folder, event_name, event, repository, sha, logo):
     """The messages for Discord, and why there are none if the list is empty."""
     info = json.loads((folder / "modinfo.json").read_text(encoding="utf-8-sig"))
@@ -158,21 +226,22 @@ def build(folder, event_name, event, repository, sha, logo):
         embed = {"description": text, "color": color}
         if number == 0:
             embed |= {"title": title[:256], "url": link}
-            # Discord cannot load pictures from a private repository.
-            if not event.get("repository", {}).get("private", True) and (folder / "modicon.png").exists():
-                embed["thumbnail"] = {"url": f"https://raw.githubusercontent.com/{repository}/{sha}/modicon.png"}
+            if icon := picture(folder, "modicon.png", event, repository, sha):
+                embed["thumbnail"] = icon
         if number == len(texts) - 1:
             embed["footer"] = {"text": footer} | ({"icon_url": logo} if logo else {})
-        messages.append({"username": "TRKS Changelog", "embeds": [embed], "allowed_mentions": {"parse": []}} | ({"avatar_url": logo} if logo else {}))
+        messages.append(wrap("TRKS Changelog", [embed], logo))
     return messages, ""
 
 
-def send(url, message):
-    request = urllib.request.Request(url, json.dumps(message).encode(), {"Content-Type": "application/json", "User-Agent": AGENT})
+def request_json(url, message=None):
+    """Sends a message, or reads the webhook itself without one. Returns the answer of Discord."""
+    data = json.dumps(message).encode() if message else None
+    request = urllib.request.Request(url, data, {"Content-Type": "application/json", "User-Agent": AGENT})
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(request, timeout=30):
-                return
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                return json.load(answer)
         except urllib.error.HTTPError as e:
             if e.code != 429 or attempt == 3:
                 sys.exit(f"::error::Discord answered {e.code}: {e.read().decode(errors='replace')[:500]}")
@@ -182,21 +251,46 @@ def send(url, message):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     folder, is_dry_run = Path(sys.argv[1]), "--dry-run" in sys.argv
-    url = os.environ.get("DISCORD_CHANGELOG_WEBHOOK_URL", "").strip()
-    if not url and not is_dry_run:
-        print("::notice::No changelog on Discord, because DISCORD_CHANGELOG_WEBHOOK_URL is not set for this repository.")
-        return
 
-    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-    name = os.environ["GITHUB_EVENT_NAME"]
-    messages, reason = build(folder, name, event, os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"], os.environ.get("TRKS_LOGO_URL", "").strip())
-    if not messages:
-        print(f"::{'warning' if name == 'release' else 'notice'}::No changelog on Discord: {reason}")
-    for message in messages:
+    def setting(name):
+        return os.environ.get(name, "").strip()
+
+    def post(url, message):
         if is_dry_run:
             print(json.dumps(message, ensure_ascii=False, indent=2))
-        else:
-            send(url, message)
+            return {}
+        return request_json(f"{url}?wait=true", message)
+
+    changelog_url, release_url = setting("DISCORD_CHANGELOG_WEBHOOK_URL"), setting("DISCORD_RELEASE_WEBHOOK_URL")
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    name, repository, sha, logo = os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"], setting("TRKS_LOGO_URL")
+    asked_tag = setting("RELEASE_TAG")
+    if asked_tag and git(folder, "rev-parse", "--verify", "--quiet", f"refs/tags/{asked_tag}") is None:
+        sys.exit(f"::error::There is no release {asked_tag}.")
+
+    changelog_link = None
+    if asked_tag:
+        pass
+    elif not changelog_url and not is_dry_run:
+        print("::notice::No changelog on Discord, because DISCORD_CHANGELOG_WEBHOOK_URL_2 is not set for this repository.")
+    else:
+        messages, reason = build(folder, name, event, repository, sha, logo)
+        if not messages:
+            print(f"::{'warning' if name == 'release' else 'notice'}::No changelog on Discord: {reason}")
+        for message in messages:
+            sent = post(changelog_url, message)
+            if name == "release" and not changelog_link and sent.get("id") and (guild := request_json(changelog_url).get("guild_id")):
+                changelog_link = f"https://discord.com/channels/{guild}/{sent['channel_id']}/{sent['id']}"
+
+    tag = asked_tag or (event["release"]["tag_name"] if name == "release" else "")
+    if not tag:
+        return
+    if not release_url and not is_dry_run:
+        print("::notice::No message in the release channel, because DISCORD_RELEASE_WEBHOOK_URL_3 is not set for this repository.")
+    elif message := build_release(folder, event, tag, repository, sha, logo, changelog_link):
+        post(release_url, message)
+    else:
+        print(f"::warning::No message in the release channel: CHANGELOG.md has no text for {tag}.")
 
 
 if __name__ == "__main__":
