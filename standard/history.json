@@ -127,5 +127,29 @@
     "Shared/UpdatePopupHud.cs": "a2304299c51234a3",
     "assets/trks/lang/de.json": "9870316f85c4880d",
     "assets/trks/lang/en.json": "0ebd4239e7b6d88e"
+  },
+  "7": {
+    ".github/workflows/changelog.yml": "da1d7828f83fe107",
+    ".github/workflows/discord.yml": "fea425e0d9298a15",
+    ".github/workflows/trks-standard.yml": "b6bb0266f223171c",
+    "AGENTS.md": "7c7c99c37f2fc340",
+    "CLAUDE.md": "918b1c90559355ef",
+    "Shared/ActiveModsMessage.cs": "d6a6713745045222",
+    "Shared/AdminCommands.cs": "9bc6e9ccbe11e4ce",
+    "Shared/CommandHelp.cs": "05c796692b03b9e1",
+    "Shared/ConsoleMods.cs": "95e31c0e5b97c91c",
+    "Shared/ConsoleReport.cs": "57b5e0fde1bc356c",
+    "Shared/ConsoleText.cs": "328c7ca16b521745",
+    "Shared/DebugCommand.cs": "77d362a2a56ec5d9",
+    "Shared/ModCommands.cs": "186cbd315dc4745c",
+    "Shared/PlayerText.cs": "28528f9eff1acac7",
+    "Shared/ReloadCommand.cs": "b57c7d1fd0208fa4",
+    "Shared/SharedCommands.cs": "c42379c31969e699",
+    "Shared/UpdateCheck.cs": "689dd2089110bac2",
+    "Shared/UpdateNews.cs": "83d4cc06e4d0efad",
+    "Shared/UpdatePopup.cs": "6c40224b61a7974d",
+    "Shared/UpdatePopupHud.cs": "a2304299c51234a3",
+    "assets/trks/lang/de.json": "9870316f85c4880d",
+    "assets/trks/lang/en.json": "0ebd4239e7b6d88e"
   }
 }

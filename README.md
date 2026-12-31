@@ -2,6 +2,7 @@
 Central organization configuration and reusable GitHub Actions for TRKS Collective.
 
 - `.github/workflows/discord-notifications.yml` posts pushes to our Discord.
+- `.github/workflows/discord-changelog.yml` posts new changelog entries and releases of our mods to the changelog channel. It needs the secret `DISCORD_CHANGELOG_WEBHOOK_URL`, which each new mod has to be given in the settings of the organization. The script is in `changelog/`.
 - `.github/workflows/trks-standard-check.yml` checks pull requests of our mods against the [TRKS standard](standard/README.md).
 - `standard/` has the shared files of all TRKS mods.
 - `.github/ISSUE_TEMPLATE/` has the form to ask for a language. It appears in every repository that has no forms of its own.

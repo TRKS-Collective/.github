@@ -1,0 +1,42 @@
+name: TRKS Discord Changelog
+
+# Called by every TRKS mod after a release or a change of CHANGELOG.md on main.
+# What gets posted is explained in changelog/discord_changelog.py.
+on:
+  workflow_call:
+    secrets:
+      DISCORD_CHANGELOG_WEBHOOK_URL:
+        required: false
+      TRKS_LOGO_URL:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: Post changelog
+    runs-on: ubuntu-latest
+
+    steps:
+      # With the whole history, to compare the changelog and to see which versions are released.
+      - name: Get the mod
+        uses: actions/checkout@v7
+        with:
+          path: mod
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Get the script
+        uses: actions/checkout@v7
+        with:
+          repository: TRKS-Collective/.github
+          ref: main
+          path: trks
+          persist-credentials: false
+
+      - name: Post to Discord
+        env:
+          DISCORD_CHANGELOG_WEBHOOK_URL: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK_URL }}
+          TRKS_LOGO_URL: ${{ secrets.TRKS_LOGO_URL }}
+        run: python3 trks/changelog/discord_changelog.py mod
