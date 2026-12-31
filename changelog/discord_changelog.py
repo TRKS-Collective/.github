@@ -184,7 +184,7 @@ def main():
     folder, is_dry_run = Path(sys.argv[1]), "--dry-run" in sys.argv
     url = os.environ.get("DISCORD_CHANGELOG_WEBHOOK_URL", "").strip()
     if not url and not is_dry_run:
-        print("::notice::No changelog on Discord, because DISCORD_CHANGELOG_WEBHOOK_URL is not set for this repository.")
+        print("::notice::No changelog on Discord, because DISCORD_CHANGELOG_WEBHOOK_URL_2 is not set for this repository.")
         return
 
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
