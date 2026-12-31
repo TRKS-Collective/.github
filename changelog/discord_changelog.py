@@ -11,8 +11,9 @@ Changelog channel (DISCORD_CHANGELOG_WEBHOOK_URL):
 - Started by hand: the whole newest section, if it has no release yet.
 
 Release channel (DISCORD_RELEASE_WEBHOOK_URL):
-- Release published: one message with the cover (docs/cover.webp), the first sentence of each change, and a link to the
-  whole changelog in the other channel. Without this webhook releases only appear in the changelog channel.
+- Release published: one message with the cover (docs/cover.webp), what the mod does, the changes, and buttons for the
+  download, the ModDB and the whole changelog in the other channel. A long changelog is cut to the first sentence of
+  each change. Without this webhook releases only appear in the changelog channel.
 - Started by hand with the tag of a release (RELEASE_TAG): only this message, for that release.
 """
 import difflib
@@ -30,6 +31,8 @@ MODDB = "https://mods.vintagestory.at"
 ORANGE, VIOLET = 0xF59E0B, 0x8B3FF0
 MAX_TEXT = 3900  # Discord allows 4096 characters in the text of an embed.
 MAX_OVERVIEW = 2500
+MAX_IN_FULL = 1200  # A shorter changelog is shown whole in the release channel.
+COMPONENTS_V2 = 1 << 15  # Flag for messages that are built from components instead of an embed.
 SAME_LINE = 0.85  # A line this similar to an old one was only reworded and is not news.
 GROUPS = {"New": "✨ New", "Changed": "🔧 Changed", "Fixed": "🐛 Fixed"}
 AGENT = "TRKS-Changelog (https://github.com/TRKS-Collective, 1.0)"
@@ -139,19 +142,12 @@ def wrap(username, embeds, logo):
     return {"username": username, "embeds": embeds, "allowed_mentions": {"parse": []}} | ({"avatar_url": logo} if logo else {})
 
 
-def build_release(folder, event, tag, repository, sha, logo, changelog_link):
-    """The message for the release channel, or None if the changelog does not know this version."""
-    info = json.loads((folder / "modinfo.json").read_text(encoding="utf-8-sig"))
-    version = tag.removeprefix("v")
-    blocks = dict(parse((folder / "CHANGELOG.md").read_text(encoding="utf-8-sig"))).get(version)
-    if not blocks:
-        return None
-    home = f"https://github.com/{repository}"
-    download = f"{home}/releases/tag/{tag}"
-    changelog = changelog_link or f"{home}/blob/main/CHANGELOG.md"
-
+def overview(blocks, changelog):
+    """The changes as text for the release channel."""
+    if sum(map(len, blocks)) > MAX_IN_FULL:
+        blocks = [first_sentence(block) if block.startswith("- ") else block for block in blocks]
     lines, size, left_out = [], 0, 0
-    for line in layout([first_sentence(block) if block.startswith("- ") else block for block in blocks]):
+    for line in layout(blocks):
         size += len(line) + 1
         if size <= MAX_OVERVIEW:
             lines.append(line)
@@ -160,26 +156,51 @@ def build_release(folder, event, tag, repository, sha, logo, changelog_link):
     while lines and lines[-1].startswith("### "):
         lines.pop()
     if left_out:
-        lines.append(f"\n…and {left_out} more in the [changelog]({changelog}).")
+        lines.append(f"…and {left_out} more in the [changelog]({changelog}).")
+    return "\n".join(lines)
 
-    links = [f"⬇️ [Download on GitHub]({download})"]
+
+def build_release(folder, event, tag, repository, sha, logo, changelog_link):
+    """The message for the release channel, once with buttons and once with plain links, or an empty list if the
+    changelog does not know this version. Discord only promises buttons to webhooks of an app."""
+    info = json.loads(git(folder, "show", f"{tag}:modinfo.json") or (folder / "modinfo.json").read_text(encoding="utf-8-sig"))
+    version = tag.removeprefix("v")
+    blocks = dict(parse((folder / "CHANGELOG.md").read_text(encoding="utf-8-sig"))).get(version)
+    if not blocks:
+        return []
+    home = f"https://github.com/{repository}"
+    changelog = changelog_link or f"{home}/blob/main/CHANGELOG.md"
+
+    def text(content):
+        return {"type": 10, "content": content}
+
+    line = {"type": 14, "divider": True, "spacing": 2}
+    head = f"# {info['name']} {version}\n{info.get('description', '')}"
+    if game := info.get("dependencies", {}).get("game"):
+        head += f"\n-# 🎮 For Vintage Story {game} or newer"
+    if cover := picture(folder, "docs/cover.webp", event, repository, sha):
+        top = [{"type": 12, "items": [{"media": cover, "description": f"Cover of {info['name']}"}]}, text(head)]
+    elif icon := picture(folder, "modicon.png", event, repository, sha):
+        top = [{"type": 9, "components": [text(head)], "accessory": {"type": 11, "media": icon}}]
+    else:
+        top = [text(head)]
+
+    links = [("⬇️", "Download", f"{home}/releases/tag/{tag}")]
     if page := moddb_page(info["modid"]):
-        links.append(f"📦 [Mod page in the ModDB]({page})")
-    links.append(f"📜 [Read the full changelog]({changelog})")
-    embed = {
-        "title": f"🎉 {info['name']} {version} is out!"[:256],
-        "url": download,
-        "description": "\n".join(lines),
-        "color": ORANGE,
-        "fields": [{"name": "Get it", "value": "\n".join(links)}],
-        "footer": {"text": "TRKS Collective"} | ({"icon_url": logo} if logo else {}),
-    }
-    if published := event.get("release", {}).get("published_at"):
-        embed["timestamp"] = published
-    cover = picture(folder, "docs/cover.webp", event, repository, sha)
-    if not cover and (icon := picture(folder, "modicon.png", event, repository, sha)):
-        embed["thumbnail"] = icon
-    return wrap("TRKS Releases", ([{"image": cover, "color": ORANGE}] if cover else []) + [embed], logo)
+        links.append(("📦", "ModDB", page))
+    links.append(("📜", "Full changelog", changelog))
+    buttons = {"type": 1, "components": [{"type": 2, "style": 5, "label": label, "url": url, "emoji": {"name": emoji}} for emoji, label, url in links]}
+    plain = text("  •  ".join(f"{emoji} **[{label}]({url})**" for emoji, label, url in links))
+
+    published = (git(folder, "log", "-1", "--format=%ct", tag) or "").strip()
+    footer = text("-# TRKS Collective" + (f"  •  <t:{published}:D>" if published else ""))
+    changes = overview(blocks, changelog)
+    body = [*top, line, text(changes if "### " in changes else "### ✨ What's new\n" + changes), line]
+    return [
+        {"username": "TRKS Releases", "flags": COMPONENTS_V2, "allowed_mentions": {"parse": []},
+         "components": [{"type": 17, "accent_color": ORANGE, "components": [*body, bottom, footer]}]} | ({"avatar_url": logo} if logo else {})
+        for bottom in (buttons, plain)
+    ]
 
 
 def build(folder, event_name, event, repository, sha, logo):
@@ -234,8 +255,9 @@ def build(folder, event_name, event, repository, sha, logo):
     return messages, ""
 
 
-def request_json(url, message=None):
-    """Sends a message, or reads the webhook itself without one. Returns the answer of Discord."""
+def request_json(url, message=None, may_refuse=False):
+    """Sends a message, or reads the webhook itself without one. Returns the answer of Discord, or None if it does not
+    accept the message and may_refuse is set."""
     data = json.dumps(message).encode() if message else None
     request = urllib.request.Request(url, data, {"Content-Type": "application/json", "User-Agent": AGENT})
     for attempt in range(4):
@@ -243,6 +265,9 @@ def request_json(url, message=None):
             with urllib.request.urlopen(request, timeout=30) as answer:
                 return json.load(answer)
         except urllib.error.HTTPError as e:
+            if e.code == 400 and may_refuse:
+                print(f"Discord did not accept this layout: {e.read().decode(errors='replace')[:500]}")
+                return None
             if e.code != 429 or attempt == 3:
                 sys.exit(f"::error::Discord answered {e.code}: {e.read().decode(errors='replace')[:500]}")
             time.sleep(min(float(e.headers.get("Retry-After") or 2), 60))
@@ -287,8 +312,12 @@ def main():
         return
     if not release_url and not is_dry_run:
         print("::notice::No message in the release channel, because DISCORD_RELEASE_WEBHOOK_URL_3 is not set for this repository.")
-    elif message := build_release(folder, event, tag, repository, sha, logo, changelog_link):
-        post(release_url, message)
+    elif layouts := build_release(folder, event, tag, repository, sha, logo, changelog_link):
+        with_buttons, with_links = layouts
+        if is_dry_run:
+            print(json.dumps(with_buttons, ensure_ascii=False, indent=2))
+        elif request_json(f"{release_url}?wait=true&with_components=true", with_buttons, may_refuse=True) is None:
+            request_json(f"{release_url}?wait=true&with_components=true", with_links)
     else:
         print(f"::warning::No message in the release channel: CHANGELOG.md has no text for {tag}.")
 
