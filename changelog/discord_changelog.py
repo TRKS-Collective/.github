@@ -286,7 +286,7 @@ def main():
     if not tag:
         return
     if not release_url and not is_dry_run:
-        print("::notice::No message in the release channel, because DISCORD_RELEASE_WEBHOOK_URL is not set for this repository.")
+        print("::notice::No message in the release channel, because DISCORD_RELEASE_WEBHOOK_URL_3 is not set for this repository.")
     elif message := build_release(folder, event, tag, repository, sha, logo, changelog_link):
         post(release_url, message)
     else:
