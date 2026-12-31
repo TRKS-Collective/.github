@@ -199,5 +199,12 @@
     "Shared/UpdatePopupHud.cs": "a2304299c51234a3",
     "assets/trks/lang/de.json": "9870316f85c4880d",
     "assets/trks/lang/en.json": "0ebd4239e7b6d88e"
+  },
+  "10": {
+    ".github/workflows/changelog.yml": "5a571a9bdd4c95b7",
+    ".github/workflows/discord.yml": "fea425e0d9298a15",
+    ".github/workflows/trks-standard.yml": "b6bb0266f223171c",
+    "AGENTS.md": "6db7540d6bdbc77b",
+    "CLAUDE.md": "918b1c90559355ef"
   }
 }

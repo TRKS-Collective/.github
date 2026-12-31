@@ -9,7 +9,6 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -45,7 +44,7 @@ static string ToolFolder([CallerFilePath] string path = "") => Path.GetDirectory
 /// <summary>Something that stops the tool, with a text for the user.</summary>
 class StandardException(string message) : Exception(message);
 
-/// <summary>A mod and its names. In the files of the standard the mod is called TrksNewMod.</summary>
+/// <summary>A mod and its names.</summary>
 class ModFolder
 {
     private const string IdPrefix = "trks", CoreId = "trkscore";
@@ -85,13 +84,10 @@ class ModFolder
     /// <summary>TRKS Core itself, which holds the shared code for all mods.</summary>
     public bool IsCore => Id == CoreId;
 
-    /// <summary>A mod that names TRKS Core as a dependency. The others still have a copy of the shared code.</summary>
+    /// <summary>A mod that names TRKS Core as a dependency. All mods except Core itself have to.</summary>
     public bool UsesCore => (Info["dependencies"] as JsonObject)?.ContainsKey(CoreId) == true;
 
-    /// <summary>Whether this file of the standard belongs into this mod.</summary>
-    public bool Needs(string file) => !(IsCore || UsesCore) || !IsCopy(file);
-
-    /// <summary>A copy of the shared code or its texts, which TRKS Core replaces.</summary>
+    /// <summary>A copy of the shared code or its texts from before TRKS Core.</summary>
     public static bool IsCopy(string file) => file.StartsWith("Shared/") || file.StartsWith("assets/trks/");
 
     public string LangFolder => $"assets/{Id}/lang";
@@ -108,11 +104,6 @@ class ModFolder
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
     }
-
-    /// <summary>Puts the names of this mod into a file of the standard.</summary>
-    public string ToMod(string text) => IsCore || UsesCore ? text : text.Replace("TrksNewMod", ProjectName).Replace("trks_newmod", Slug).Replace("trksnewmod", Id);
-
-    public string ToStandard(string text) => IsCore || UsesCore ? text : text.Replace(ProjectName, "TrksNewMod").Replace(Slug, "trks_newmod").Replace(Id, "trksnewmod");
 }
 
 /// <summary>German and English are always there. Every other language is a translation, which may be incomplete.</summary>
@@ -127,7 +118,7 @@ static class Languages
         "pt-br", "pt-pt", "ru", "sk", "sr", "sv-se", "th", "tr", "uk", "vi", "zh-cn", "zh-tw"
     ];
 
-    /// <summary>True for "assets/trks/lang/fr.json", not for the German and English files.</summary>
+    /// <summary>True for "assets/trksstacks/lang/fr.json", not for the German and English files.</summary>
     public static bool IsTranslation(string file) => file.Contains("/lang/") && !Required.Contains(Path.GetFileNameWithoutExtension(file));
 
     /// <summary>The codes that could be meant by a wrong file name like "RU-ru" or "pt".</summary>
@@ -148,8 +139,8 @@ class Standard
     /// <summary>Path and text of the files that are the same in every mod.</summary>
     public SortedDictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Shared texts by language, which each mod has in its own language files.</summary>
-    public Dictionary<string, JsonObject> Texts { get; } = new();
+    /// <summary>Copies of shared code that older versions of the standard had, and that TRKS Core replaces.</summary>
+    public IEnumerable<string> OldCopies => history.Values.SelectMany(hashes => hashes.Keys).Where(ModFolder.IsCopy).Distinct().Order(StringComparer.Ordinal);
 
     public Standard(string folder)
     {
@@ -158,8 +149,7 @@ class Standard
         foreach (string path in Directory.EnumerateFiles(filesFolder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
         {
             string name = Path.GetRelativePath(filesFolder, path).Replace('\\', '/');
-            if (name.StartsWith("lang/")) Texts[Path.GetFileNameWithoutExtension(name)] = Json.Object(File.ReadAllText(path), name);
-            else Files[name] = File.ReadAllText(path);
+            Files[name] = File.ReadAllText(path);
         }
         history = File.Exists(historyFile) ? JsonSerializer.Deserialize<SortedDictionary<int, Dictionary<string, string>>>(File.ReadAllText(historyFile))! : new();
     }
@@ -202,29 +192,8 @@ class Standard
         var changed = new List<string>();
         foreach (var (file, text) in Files)
         {
-            if (!mod.Needs(file)) continue;
-            string wanted = mod.ToMod(text);
-            if (mod.Read(file) is { } current && Normalize(current) == Normalize(wanted)) continue;
-            mod.Write(file, wanted);
-            changed.Add(file);
-        }
-
-        foreach (var (language, shared) in Texts)
-        {
-            if (mod.IsCore || mod.UsesCore) break;
-            string file = $"{mod.LangFolder}/{language}.json";
-            // A mod without this translation does not get one that only has the shared texts.
-            if (Languages.IsTranslation(file) && mod.Read(file) == null) continue;
-            var texts = Json.Object(mod.Read(file) ?? "{}", file);
-            bool isChanged = false;
-            foreach (var (key, value) in shared)
-            {
-                if (texts[key]?.ToString() == value!.ToString()) continue;
-                texts[key] = value.DeepClone();
-                isChanged = true;
-            }
-            if (!isChanged) continue;
-            mod.Write(file, texts.ToJsonString(Json.Readable) + "\n");
+            if (mod.Read(file) is { } current && Normalize(current) == Normalize(text)) continue;
+            mod.Write(file, text);
             changed.Add(file);
         }
 
@@ -238,30 +207,18 @@ class Standard
 /// <summary>Everything the standard asks for. A missing or changed part is an error, an outdated one only a warning.</summary>
 class ModCheck(Standard standard, ModFolder mod)
 {
-    private const string SharedLangFolder = "assets/trks/lang";
     private const string Discord = "https://discord.gg/jAdVBVCfq", Website = "https://trks-collective.dev";
 
-    // What the mod has to call itself, because the shared files alone do nothing.
+    // What the mod has to call itself, so TRKS Core knows it.
     private static readonly (string Call, string Part)[] Calls =
-    [
-        (@"new\s+ConsoleReport\s*\(", "Die Startmeldung in der Konsole wird nicht gestartet (ConsoleReport)."),
-        (@"new\s+ActiveModsMessage\s*\(", "Die Chatmeldung für Admins wird nicht gestartet (ActiveModsMessage)."),
-        (@"new\s+UpdateCheck\s*\(", "Die Update-Prüfung wird nicht gestartet (UpdateCheck)."),
-        (@"new\s+ModCommands\s*\(", "Der Hauptbefehl /trks-… fehlt (ModCommands)."),
-        (@"DebugCommand\s*\.\s*Register\s*\(", "Der Testmodus /op-trks debug fehlt (DebugCommand.Register)."),
-        (@"ReloadCommand\s*\.\s*Register\s*\(", "Der Befehl /op-trks reload fehlt (ReloadCommand.Register)."),
-        (@"new\s+CommandHelp\s*\(", "Die Hilfe /help fehlt (CommandHelp).")
-    ];
-
-    // The same for mods that use TRKS Core, and for Core itself.
-    private static readonly (string Call, string Part)[] CoreCalls =
     [
         (@"TrksMod\s*\.\s*Register\s*\(", "Die Mod meldet sich nicht bei TRKS Core an (TrksMod.Register)."),
         (@"new\s+ModCommands\s*\(", "Der Hauptbefehl /trks-… fehlt (ModCommands)."),
         (@"\.\s*UseSettings\s*\(", "Die Einstellungen sind nicht bei TRKS Core angemeldet (ModCommands.UseSettings). Hat die Mod keine, melde dich kurz im Discord.")
     ];
 
-    private static readonly (string Name, string Type, string Default)[] Settings =
+    // Core has them for all mods.
+    private static readonly (string Name, string Type, string Default)[] CoreSettings =
     [
         ("JoinMessage", "bool", "true"),
         ("UpdateCheck", "bool", "true"),
@@ -298,8 +255,7 @@ class ModCheck(Standard standard, ModFolder mod)
     {
         try
         {
-            var pending = new Standard(folder);
-            return Languages.Required.All(pending.Texts.ContainsKey) ? pending : null;
+            return new Standard(folder);
         }
         catch (Exception e) when (e is StandardException or JsonException or IOException)
         {
@@ -327,22 +283,19 @@ class ModCheck(Standard standard, ModFolder mod)
     {
         foreach (var (file, _) in standard.Files)
         {
-            if (!mod.Needs(file))
-            {
-                if (mod.UsesCore && mod.Read(file) != null) Error(file, "Diese Kopie ersetzt TRKS Core, bitte löschen.");
-                continue;
-            }
-
             if (mod.Read(file) is not { } text)
             {
-                if (Languages.IsTranslation(file)) Warn(file, "Diese Übersetzung gibt es im Standard, aber noch nicht in dieser Mod.");
-                else Error(file, "Diese Datei des Standards fehlt.");
+                Error(file, "Diese Datei des Standards fehlt.");
                 continue;
             }
 
-            int? version = standard.VersionOf(file, mod.ToStandard(text));
+            int? version = standard.VersionOf(file, text);
             if (version == null) Error(file, "Diese Datei wurde nur in dieser Mod geändert. Änderungen am Standard gehören nach TRKS-Collective/.github.");
-            else if (Standard.Hash(mod.ToStandard(text)) != Standard.Hash(standard.Files[file])) Warn(file, $"Veraltet: Stand {version}, aktuell ist {standard.Version}.");
+            else if (Standard.Hash(text) != Standard.Hash(standard.Files[file])) Warn(file, $"Veraltet: Stand {version}, aktuell ist {standard.Version}.");
+        }
+        foreach (string file in standard.OldCopies)
+        {
+            if (!mod.IsCore && mod.Read(file) != null) Error(file, "Diese Kopie ersetzt TRKS Core, bitte löschen.");
         }
         if (mod.Read("modicon.png") == null) Error("modicon.png", "Das Mod-Symbol fehlt.");
     }
@@ -352,29 +305,20 @@ class ModCheck(Standard standard, ModFolder mod)
         string code = string.Join('\n', OwnCode().Select(path => WithoutComments(File.ReadAllText(path))));
         string main = $"{mod.ProjectName}ModSystem.cs";
 
-        foreach (var (call, part) in mod.IsCore || mod.UsesCore ? CoreCalls : Calls)
+        if (!mod.IsCore && !mod.UsesCore) Error("modinfo.json", "Bei dependencies fehlt trkscore. Jede TRKS-Mod baut auf TRKS Core auf.");
+        foreach (var (call, part) in Calls)
         {
             if (!Regex.IsMatch(code, call)) Error(main, part);
         }
 
         if (!mod.IsCore && Regex.IsMatch(code, @"ChatCommands\s*\.\s*(Get)?(Or)?Create\s*\(\s*""")) Warn("", "Ein Befehl wird direkt angelegt. Mit ModCommands bekommt er auch den langen Namen und die Prüfung auf doppelte Namen.");
 
-        if (!mod.IsCore && !mod.UsesCore) CheckPopup(code, main);
-        // Core has these settings for all mods that use it.
-        if (!mod.UsesCore) CheckSettings(code);
-    }
-
-    private void CheckPopup(string code, string main)
-    {
-        const string popup = @"UpdatePopup\s*\.\s*Start\s*\(";
-        int inClient = Bodies(code, "StartClientSide").Sum(body => Regex.Count(body, popup));
-        if (inClient == 0) Error(main, "Das Update-Popup startet nicht beim Spieler (UpdatePopup.Start in StartClientSide).");
-        if (Regex.Count(code, popup) - inClient == 0) Error(main, "Das Update-Popup startet nicht auf dem Server (UpdatePopup.Start in StartServerSide).");
+        if (mod.IsCore) CheckSettings(code);
     }
 
     private void CheckSettings(string code)
     {
-        foreach (var (name, type, value) in Settings)
+        foreach (var (name, type, value) in CoreSettings)
         {
             var setting = Regex.Match(code, $@"public\s+{type}\??\s+{name}\s*\{{\s*get;\s*set;\s*\}}\s*(=\s*(?<value>[^;]+);)?");
             if (!setting.Success) Error("", $"Die Einstellung {name} fehlt.");
@@ -384,7 +328,7 @@ class ModCheck(Standard standard, ModFolder mod)
 
     private IEnumerable<string> OwnCode()
     {
-        string[] skipped = mod.UsesCore ? ["bin", "obj", "tools", "examples"] : ["Shared", "bin", "obj", "tools", "examples"];
+        string[] skipped = ["bin", "obj", "tools", "examples"];
         return Directory.EnumerateFiles(mod.Root, "*.cs", SearchOption.AllDirectories)
             .Where(path => !skipped.Contains(Path.GetRelativePath(mod.Root, path).Split('/', '\\')[0]));
     }
@@ -393,27 +337,12 @@ class ModCheck(Standard standard, ModFolder mod)
     private static string WithoutComments(string code)
         => Regex.Replace(code, """("(?:\\.|[^"\\\n])*")|//[^\n]*|/\*.*?\*/""", match => match.Groups[1].Value, RegexOptions.Singleline);
 
-    private static IEnumerable<string> Bodies(string code, string method)
-    {
-        foreach (Match start in Regex.Matches(code, $@"\boverride\s+void\s+{method}\s*\([^)]*\)\s*(\{{|=>)"))
-        {
-            int from = start.Index + start.Length, end = from;
-            if (start.Groups[1].Value == "=>") end = code.IndexOf(';', from);
-            else for (int depth = 1; end < code.Length && depth > 0; end++) depth += code[end] switch { '{' => 1, '}' => -1, _ => 0 };
-            yield return code[from..(end < 0 ? code.Length : end)];
-        }
-    }
-
-    /// <summary>The texts that this mod has to share with the others. With TRKS Core there are none.</summary>
-    private JsonObject SharedTexts(string language) => mod.IsCore || mod.UsesCore ? new JsonObject() : standard.Texts[language];
-
     private void CheckTexts()
     {
         string FileOf(string language) => $"{mod.LangFolder}/{language}.json";
         var texts = new Dictionary<string, JsonObject>();
         foreach (string language in Languages.Required)
         {
-            var shared = SharedTexts(language);
             string file = FileOf(language);
             if (mod.Read(file) is not { } json)
             {
@@ -421,10 +350,6 @@ class ModCheck(Standard standard, ModFolder mod)
                 continue;
             }
             texts[language] = Json.Object(json, file);
-            var missing = shared.Where(text => texts[language][text.Key] == null).Select(text => text.Key).ToList();
-            var different = shared.Where(text => texts[language][text.Key] is { } own && own.ToString() != text.Value!.ToString()).Select(text => text.Key).ToList();
-            if (missing.Count > 0) Error(file, $"Texte des Standards fehlen: {string.Join(", ", missing)}");
-            if (different.Count > 0) Warn(file, $"Texte weichen vom Standard ab: {string.Join(", ", different)}");
         }
         if (!texts.TryGetValue("de", out var german) || !texts.TryGetValue("en", out var english)) return;
 
@@ -441,18 +366,15 @@ class ModCheck(Standard standard, ModFolder mod)
     /// <summary>All languages besides German and English. Missing texts are only a warning, because the game shows them in English.</summary>
     private void CheckTranslations()
     {
-        foreach (string folder in new[] { mod.LangFolder, SharedLangFolder })
+        string path = Path.Combine(mod.Root, mod.LangFolder);
+        if (!Directory.Exists(path)) return;
+        foreach (string file in Directory.GetFiles(path).Select(file => $"{mod.LangFolder}/{Path.GetFileName(file)}").Order())
         {
-            string path = Path.Combine(mod.Root, folder);
-            if (!Directory.Exists(path)) continue;
-            foreach (string file in Directory.GetFiles(path).Select(file => $"{folder}/{Path.GetFileName(file)}").Order())
-            {
-                if (Languages.IsTranslation(file)) CheckTranslation(file, folder);
-            }
+            if (Languages.IsTranslation(file)) CheckTranslation(file);
         }
     }
 
-    private void CheckTranslation(string file, string folder)
+    private void CheckTranslation(string file)
     {
         string name = Path.GetFileName(file), language = Path.GetFileNameWithoutExtension(file);
         if (!Languages.Codes.Any(code => name == $"{code}.json"))
@@ -475,8 +397,8 @@ class ModCheck(Standard standard, ModFolder mod)
             return;
         }
 
-        if (mod.Read($"{folder}/en.json") is not { } json) return;
-        var english = Json.Object(json, $"{folder}/en.json");
+        if (mod.Read($"{mod.LangFolder}/en.json") is not { } json) return;
+        var english = Json.Object(json, $"{mod.LangFolder}/en.json");
         foreach (var (key, value) in texts)
         {
             if (english[key] is not { } original) continue;
@@ -489,18 +411,6 @@ class ModCheck(Standard standard, ModFolder mod)
         var unknown = texts.Select(text => text.Key).Where(key => !english.ContainsKey(key)).ToList();
         if (missing.Count > 0) Warn(file, $"{english.Count - missing.Count} von {english.Count} Texten sind übersetzt, der Rest erscheint auf Englisch. Es fehlen: {string.Join(", ", missing)}");
         if (unknown.Count > 0) Warn(file, $"Diese Texte gibt es auf Englisch nicht mehr: {string.Join(", ", unknown)}");
-
-        if (mod.IsCore || mod.UsesCore) return;
-        if (folder == SharedLangFolder)
-        {
-            if (!standard.Files.ContainsKey(file)) Warn(file, "Diese Datei ist in allen TRKS-Mods gleich. Bitte auch nach TRKS-Collective/.github unter standard/files übernehmen.");
-        }
-        else if (standard.Texts.TryGetValue(language, out var shared))
-        {
-            var different = shared.Where(text => texts[text.Key] is { } own && own.ToString() != text.Value!.ToString()).Select(text => text.Key).ToList();
-            if (different.Count > 0) Warn(file, $"Texte weichen vom Standard ab: {string.Join(", ", different)}");
-        }
-        else Warn(file, "Die gemeinsamen Texte dieser Sprache fehlen im Standard. Bitte nach TRKS-Collective/.github unter standard/files/lang übernehmen.");
     }
 
     /// <summary>What would break the text in the game, or null. Translations come from outside, so they also must not bring their own links.</summary>
@@ -549,7 +459,7 @@ class ModCheck(Standard standard, ModFolder mod)
     {
         // In the template itself they wait in this folder until a new mod is set up.
         const string waiting = "tools/readme/";
-        string[] parts = mod.UsesCore ? [Discord, Website, "TRKS Core"] : [Discord, Website, .. Settings.Select(setting => setting.Name), "/op-trks debug"];
+        string[] parts = mod.IsCore ? [Discord, Website, .. CoreSettings.Select(setting => setting.Name), "/op-trks debug"] : [Discord, Website, "TRKS Core"];
         foreach (string name in new[] { "README.md", "README.de.md" })
         {
             string file = mod.Read(waiting + name) == null ? name : waiting + name;
@@ -604,9 +514,6 @@ class ModCheck(Standard standard, ModFolder mod)
 
 static class Json
 {
-    // Keeps umlauts and quotes readable, the files are not used in web pages.
-    public static readonly JsonSerializerOptions Readable = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
     public static JsonObject Object(string text, string file)
     {
         try
