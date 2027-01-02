@@ -17,7 +17,7 @@ Kleine Einblicke aus der Entwicklung für den Kanal #showcase auf unserem Discor
    ![What the picture shows](2027-01-02-thema.webp)
    ```
 
-   Die Bilder stehen in Discord immer unter dem Text, eins bis zehn Stück, zusammen höchstens 9 MB. Nur echte Aufnahmen aus dem Spiel. Der Text sagt ehrlich, ob man die Funktion schon herunterladen kann.
+   Die Bilder erscheinen dort, wo sie im Text stehen. Mehrere direkt hintereinander zeigt Discord als Galerie. Erlaubt sind eins bis zehn, zusammen höchstens 9 MB. Nur echte Aufnahmen aus dem Spiel, oder Entwürfe, wenn der Text sie so nennt. Der Text sagt ehrlich, ob man die Funktion schon herunterladen kann.
 3. Fehlt in der Mod noch `.github/workflows/showcase.yml`, die Datei [`showcase.yml`](showcase.yml) aus diesem Ordner dorthin kopieren.
 4. Nach dem Commit prüfen, ohne etwas zu senden:
 
