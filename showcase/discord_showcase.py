@@ -39,6 +39,20 @@ def new_posts(folder, since):
     return sorted(folder / name for name in result.stdout.split("\0") if name and Path(name).name.lower() != "readme.md")
 
 
+def layout(source, pictures):
+    """Texts and pictures in the order of the post. Pictures without text between them share one gallery."""
+    blocks, left = [], iter(pictures)
+    for number, part in enumerate(PICTURE.split(source)):
+        # split returns text, description and file name in turns.
+        if number % 3 == 1:
+            if not blocks or blocks[-1]["type"] != 12:
+                blocks.append({"type": 12, "items": []})
+            blocks[-1]["items"].append(next(left))
+        elif number % 3 == 0 and (text := re.sub(r"\n{3,}", "\n\n", part).strip()):
+            blocks.append({"type": 10, "content": text})
+    return blocks
+
+
 def build(post, logo):
     """The message, its pictures and its title. Stops if Discord would refuse the post."""
     def stop(reason):
@@ -64,15 +78,14 @@ def build(post, logo):
 
     # Own names, because Discord changes special characters in file names and the links would break.
     files = [(f"picture{number}{path.suffix.lower()}", path) for number, (_, path) in enumerate(pictures, 1)]
-    gallery = [{"media": {"url": f"attachment://{name}"}, "description": alt} for (name, _), (alt, _) in zip(files, pictures)]
+    blocks = layout(source, [{"media": {"url": f"attachment://{name}"}, "description": alt} for (name, _), (alt, _) in zip(files, pictures)])
     message = {
         "username": "TRKS Showcase",
         "flags": COMPONENTS_V2,
         "allowed_mentions": {"parse": []},
         "attachments": [{"id": number, "filename": name} for number, (name, _) in enumerate(files)],
         "components": [{"type": 17, "accent_color": ORANGE, "components": [
-            {"type": 10, "content": text},
-            {"type": 12, "items": gallery},
+            *blocks,
             {"type": 10, "content": "-# TRKS Collective"},
         ]}],
     } | ({"avatar_url": logo} if logo else {})
