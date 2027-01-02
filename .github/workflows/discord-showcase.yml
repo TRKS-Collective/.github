@@ -1,0 +1,43 @@
+name: TRKS Discord Showcase
+
+# Called by a TRKS mod when a new post lands in its folder "showcase" on main.
+# How a post looks is explained in showcase/README.md.
+on:
+  workflow_call:
+    secrets:
+      DISCORD_SHOWCASE_WEBHOOK_URL:
+        required: false
+      TRKS_LOGO_URL:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  showcase:
+    name: Post showcase
+    runs-on: ubuntu-latest
+
+    steps:
+      # With the whole history, to see which posts are new.
+      - name: Get the mod
+        uses: actions/checkout@v7
+        with:
+          path: mod
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Get the script
+        uses: actions/checkout@v7
+        with:
+          repository: TRKS-Collective/.github
+          ref: main
+          path: trks
+          persist-credentials: false
+
+      - name: Post to Discord
+        env:
+          DISCORD_SHOWCASE_WEBHOOK_URL: ${{ secrets.DISCORD_SHOWCASE_WEBHOOK_URL }}
+          TRKS_LOGO_URL: ${{ secrets.TRKS_LOGO_URL }}
+          SINCE: ${{ github.event.before }}
+        run: python3 trks/showcase/discord_showcase.py mod --since "$SINCE"
